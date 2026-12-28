@@ -52,7 +52,19 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git fetch --no-tags "https://github.com/${UPSTREAM}.git" "refs/tags/${{ steps.check.outputs.tag }}"
-          git merge --no-edit FETCH_HEAD
+          if ! git merge --no-edit FETCH_HEAD; then
+            # Upstream tags live on side commits, so the version bump
+            # in buildspec.json always conflicts. Take upstream's copy,
+            # fail on any other conflict.
+            conflicts="$(git diff --name-only --diff-filter=U)"
+            if [[ "${conflicts}" != "buildspec.json" ]]; then
+              echo "::error::Unexpected merge conflicts: ${conflicts}"
+              exit 1
+            fi
+            git checkout --theirs buildspec.json
+            git add buildspec.json
+            git commit --no-edit
+          fi
           git push origin "HEAD:${{ github.event.repository.default_branch }}"
 
   release:
